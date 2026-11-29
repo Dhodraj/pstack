@@ -17,7 +17,7 @@ Never copy Cursor's files onto `main` directly. That erases the edits.
    git clone --depth 1 --filter=blob:none --sparse https://github.com/cursor/plugins.git /tmp/cursor-plugins
    git -C /tmp/cursor-plugins sparse-checkout set pstack
    git switch upstream
-   rsync -a --delete --exclude .git --exclude MIRROR.md /tmp/cursor-plugins/pstack/ ./
+   rsync -a --delete --exclude .git --exclude MIRROR.md --exclude mirror-assets/claude-system.py /tmp/cursor-plugins/pstack/ ./
    git add -A
    git commit -m "upstream: cursor/plugins/pstack @ $(git -C /tmp/cursor-plugins rev-parse --short HEAD)"
    ```
@@ -28,6 +28,8 @@ Never copy Cursor's files onto `main` directly. That erases the edits.
    git switch main
    git merge upstream
    ```
+
+   For the Claude System fork, run `python3 mirror-assets/claude-system.py <upstream sha> --commit` after the merge. It reapplies the fork's edits: no `disable-model-invocation`, no `openai.yaml`, the Claude manifest, rewritten links and the `worker.md` lines. The rsync above keeps the script; commit any change to it before a sync.
 
    A conflict means Cursor changed a line this mirror also changed. Keep Cursor's new meaning and reapply the harness-neutral wording.
 
