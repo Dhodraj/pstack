@@ -17,6 +17,9 @@ edits below, checks the result, and with --commit makes one commit per edit.
    worker.md, so the user's own rules for those hold. Also remove the
    evidence line, which links "from the body" of the PR the removed lines
    described.
+7. Make poteto-mode pause for outbound sends, so the user's confirm rule
+   holds. Make poteto-agent inherit its model and find poteto-mode where APM
+   installs it, instead of naming a Cursor model and folder.
 
 Usage, from the repo root, on a branch made from the upstream commit:
     git show <previous fork tag>:mirror-assets/claude-system.py > /tmp/cs.py
@@ -41,6 +44,27 @@ WORKER_DROP = (
     "- PR title:",
     "- PR body:",
     "- Put evidence logs, run histories and long tables in a file or a PR comment",
+)
+
+MODE = pathlib.Path("skills/poteto-mode/SKILL.md")
+AGENT = pathlib.Path("agents/poteto-agent.md")
+REPLACE = (
+    (MODE, "Reversible work and external actions (team chat, ticket updates, kicking off evals) proceed without asking.",
+     "Reversible local work, such as running evals, proceeds without asking."),
+    (MODE, "**Always pause** for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.",
+     "**Always pause** for outbound sends (team chat, ticket updates, email, pull requests, publishing, customer messages) "
+     "and irreversible writes (force-push to shared branches, deploys, data deletion), unless the user asked for that exact action."),
+    (MODE, '"be fully autonomous" → keep going.',
+     '"be fully autonomous" → keep going on everything else. These words approve nothing under **Always pause**.'),
+    (MODE, "so omit `model` and spawn a general-purpose subagent (`generalPurpose` in Cursor), because `poteto-agent` defaults to Opus 5.5.",
+     "so omit `model`."),
+    (AGENT, "is_background: true\nmodel: claude-opus-5-5-xhigh-fast\n", ""),
+    (AGENT, "With no path, before any other work, search `~/.cursor/plugins/` for a file whose path ends in `skills/poteto-mode/SKILL.md`. "
+     "If more than one file matches, use the copy whose `.cursor-plugin/plugin.json` has the highest `version`. "
+     "Your skill catalog hides this skill, so a missing catalog entry does not mean pstack is absent. "
+     "If no such file exists, stop and tell your parent.",
+     "With no path, read `~/.claude/skills/poteto-mode/SKILL.md`, or `~/.agents/skills/poteto-mode/SKILL.md` in Codex. "
+     "If it does not exist, stop and tell your parent."),
 )
 
 
@@ -138,6 +162,14 @@ def edit_worker() -> None:
     WORKER.write_text("".join(l for l in lines if not l.startswith(WORKER_DROP)))
 
 
+def edit_texts() -> None:
+    for path, old, new in REPLACE:
+        text = path.read_text()
+        if text.count(old) != 1:
+            sys.exit(f"{path}: expected once, found {text.count(old)}: {old[:60]!r}")
+        path.write_text(text.replace(old, new))
+
+
 STEPS = [
     (remove_flag, "remove disable-model-invocation so Claude can start every skill (Claude-System record 0020)"),
     (codex_policy, "remove the Codex explicit-only agents/openai.yaml files, since no skill keeps the flag"),
@@ -145,6 +177,7 @@ STEPS = [
     (remove_root_manifest, "remove the root agent-plugins manifest, so APM reads the Claude manifest"),
     (None, "replace links that leave a skill folder with skill names or upstream URLs, so APM installs every file unchanged"),
     (edit_worker, "remove the PR, question, stop-only-for and PR-evidence lines from poteto-mode worker.md, so the user's rules hold"),
+    (edit_texts, "change poteto-mode to pause for outbound sends and poteto-agent to inherit its model and find the installed skill"),
 ]
 
 
@@ -159,6 +192,7 @@ def check(base: str) -> list[str]:
     problems += [f"outward link left: {l}" for l in rewrite_links(base, change=False)]
     text = WORKER.read_text()
     problems += [f"worker.md line left: {p}" for p in WORKER_DROP if p in text]
+    problems += [f"{p}: old text left: {old[:60]!r}" for p, old, _ in REPLACE if old in p.read_text()]
     if pathlib.Path("plugin.json").exists():
         problems.append("root plugin.json left")
     listed = json.loads(pathlib.Path(".claude-plugin/plugin.json").read_text())["skills"]
@@ -184,7 +218,7 @@ def main() -> int:
         else:
             step()
         if commit:
-            git("add", "-A", "--", *[p for p in ("skills", "automations", ".claude-plugin") if os.path.exists(p)])
+            git("add", "-A", "--", *[p for p in ("skills", "agents", "automations", ".claude-plugin") if os.path.exists(p)])
             if git("diff", "--cached", "--name-only"):
                 git("commit", "-q", "-m", message)
                 print(f"committed: {message}")
